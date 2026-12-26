@@ -896,8 +896,7 @@ local function BuildGUI()
         tc.Parent = track
 
         local fill = Instance.new("Frame")
-        fill.Size = UDim2.new((default - min) / (max - min), 
-                        (default - min) / (max - min), 0, 6)
+        fill.Size = UDim2.new((default - min) / (max - min), 0, 0, 6)
         fill.Position = UDim2.new(0, 0, 0, 0)
         fill.BackgroundColor3 = C.accent
         fill.BorderSizePixel = 0
