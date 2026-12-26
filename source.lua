@@ -897,3 +897,338 @@ local function BuildGUI()
 
         local fill = Instance.new("Frame")
         fill.Size = UDim2.new((default - min) / (max - min), 
+                        (default - min) / (max - min), 0, 6)
+        fill.Position = UDim2.new(0, 0, 0, 0)
+        fill.BackgroundColor3 = C.accent
+        fill.BorderSizePixel = 0
+        fill.Parent = track
+        local fc = Instance.new("UICorner")
+        fc.CornerRadius = UDim.new(1, 0)
+        fc.Parent = fill
+
+        local handle = Instance.new("Frame")
+        handle.Size = UDim2.new(0, 14, 0, 14)
+        handle.AnchorPoint = Vector2.new(0.5, 0.5)
+        handle.Position = UDim2.new((default - min) / (max - min), 0, 0.5, 0)
+        handle.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        handle.BorderSizePixel = 0
+        handle.Parent = track
+        local hc = Instance.new("UICorner")
+        hc.CornerRadius = UDim.new(1, 0)
+        hc.Parent = handle
+
+        local value = default
+        local dragging = false
+
+        local function setValue(v)
+            v = math.clamp(v, min, max)
+            value = v
+            local alpha = (v - min) / (max - min)
+            fill.Size = UDim2.new(alpha, 0, 0, 6)
+            handle.Position = UDim2.new(alpha, 0, 0.5, 0)
+            valLbl.Text = tostring(math.floor(v))
+            if callback then SafeCall(callback, v) end
+        end
+
+        local function updateFromInput(input)
+            local mouseX = input.Position.X
+            local trackPos = track.AbsolutePosition.X
+            local trackSize = track.AbsoluteSize.X
+            local alpha = math.clamp((mouseX - trackPos) / trackSize, 0, 1)
+            setValue(min + (max - min) * alpha)
+        end
+
+        track.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                updateFromInput(input)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+                or input.UserInputType == Enum.UserInputType.Touch) then
+                updateFromInput(input)
+            end
+        end)
+        UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+                or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+            end
+        end)
+
+        return row
+    end
+
+    local function MakeButton(page, text, callback)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 34)
+        btn.BackgroundColor3 = C.bg2
+        btn.BorderSizePixel = 0
+        btn.Text = text
+        btn.TextColor3 = C.text
+        btn.Font = Enum.Font.GothamMedium
+        btn.TextSize = 13
+        btn.AutoButtonColor = false
+        btn.Parent = page
+        local bc = Instance.new("UICorner")
+        bc.CornerRadius = UDim.new(0, 8)
+        bc.Parent = btn
+
+        btn.MouseEnter:Connect(function()
+            TweenService:Create(btn, TweenInfo.new(0.15), {
+                BackgroundColor3 = C.accent,
+                TextColor3 = Color3.fromRGB(20, 20, 30),
+            }):Play()
+        end)
+        btn.MouseLeave:Connect(function()
+            TweenService:Create(btn, TweenInfo.new(0.15), {
+                BackgroundColor3 = C.bg2,
+                TextColor3 = C.text,
+            }):Play()
+        end)
+        btn.MouseButton1Click:Connect(function()
+            if callback then SafeCall(callback) end
+        end)
+        return btn
+    end
+
+    -- ========== ВКЛАДКА ESP ==========
+    do
+        local p = pages["ESP"]
+        MakeToggle(p, "Включить ESP", Config.ESP.Enabled, function(v)
+            Config.ESP.Enabled = v
+            if v then
+                for _, pl in ipairs(Players:GetPlayers()) do
+                    if IsEnemy(pl) and pl.Character then
+                        CreateESP(pl.Character)
+                    end
+                end
+            else
+                for character, _ in pairs(State.ESPObjects) do
+                    DestroyESP(character)
+                end
+            end
+        end)
+        MakeToggle(p, "Показывать имя", Config.ESP.ShowName, function(v)
+            Config.ESP.ShowName = v
+            for _, data in pairs(State.ESPObjects) do
+                if data.billboard and data.billboard:FindFirstChildOfClass("TextLabel") then
+                    -- имя всегда первый TextLabel
+                end
+            end
+        end)
+        MakeToggle(p, "Показывать дистанцию", Config.ESP.ShowDistance, function(v)
+            Config.ESP.ShowDistance = v
+            for _, data in pairs(State.ESPObjects) do
+                if data.distLabel then
+                    data.distLabel.Visible = v
+                end
+            end
+        end)
+        MakeSlider(p, "Макс. дистанция (studs)", 50, 1000, Config.ESP.MaxDistance, function(v)
+            Config.ESP.MaxDistance = v
+        end)
+        MakeSlider(p, "Толщина обводки", 1, 5, Config.ESP.OutlineSize, function(v)
+            Config.ESP.OutlineSize = math.floor(v)
+            for _, data in pairs(State.ESPObjects) do
+                if data.highlight then
+                    data.highlight.OutlineSize = Config.ESP.OutlineSize
+                end
+            end
+        end)
+        MakeLabel(p, "Цвет обводки: красный (фикс.)")
+    end
+
+    -- ========== ВКЛАДКА CHAMS ==========
+    do
+        local p = pages["Chams"]
+        MakeToggle(p, "Включить Chams", Config.Chams.Enabled, function(v)
+            Config.Chams.Enabled = v
+            if v then
+                for _, pl in ipairs(Players:GetPlayers()) do
+                    if IsEnemy(pl) and pl.Character then
+                        CreateChams(pl.Character)
+                    end
+                end
+            else
+                -- просто отключаем — новые не создаются
+            end
+        end)
+        MakeSlider(p, "Прозрачность", 0, 1, Config.Chams.Transparency, function(v)
+            Config.Chams.Transparency = v
+        end)
+        MakeSlider(p, "Красный канал", 0, 255, 255, function(v)
+            Config.Chams.Color = Color3.fromRGB(v, Config.Chams.Color.G * 255, Config.Chams.Color.B * 255)
+        end)
+        MakeLabel(p, "Цвет: RGB(255,50,50) по умолчанию")
+    end
+
+    -- ========== ВКЛАДКА MOVEMENT ==========
+    do
+        local p = pages["Movement"]
+        MakeToggle(p, "Speed (WalkSpeed)", Config.Speed.Enabled, function(v)
+            Config.Speed.Enabled = v
+            if v and State.Character then
+                ApplySpeed(State.Character)
+            end
+        end)
+        MakeSlider(p, "WalkSpeed", 16, 200, Config.Speed.Value, function(v)
+            Config.Speed.Value = math.floor(v)
+            if State.Character then
+                ApplySpeed(State.Character)
+            end
+        end)
+    end
+
+    -- ========== ВКЛАДКА COMBAT ==========
+    do
+        local p = pages["Combat"]
+        MakeToggle(p, "No Recoil", Config.NoRecoil.Enabled, function(v)
+            Config.NoRecoil.Enabled = v
+        end)
+        MakeToggle(p, "Auto Headshot", Config.AutoHeadshot.Enabled, function(v)
+            Config.AutoHeadshot.Enabled = v
+        end)
+        MakeSlider(p, "Радиус Auto Headshot", 50, 500, Config.AutoHeadshot.Radius, function(v)
+            Config.AutoHeadshot.Radius = v
+        end)
+        MakeToggle(p, "Kill Aura", Config.KillAura.Enabled, function(v)
+            Config.KillAura.Enabled = v
+        end)
+        MakeSlider(p, "Радиус Kill Aura", 5, 100, Config.KillAura.Radius, function(v)
+            Config.KillAura.Radius = v
+        end)
+        MakeSlider(p, "Урон Kill Aura", 100, 5000, Config.KillAura.Damage, function(v)
+            Config.KillAura.Damage = math.floor(v)
+        end)
+    end
+
+    -- ========== ВКЛАДКА AMMO ==========
+    do
+        local p = pages["Ammo"]
+        MakeToggle(p, "Infinite Ammo", Config.InfiniteAmmo.Enabled, function(v)
+            Config.InfiniteAmmo.Enabled = v
+        end)
+        MakeLabel(p, "Работает через RemoteEvent Reload / AmmoUpdate")
+    end
+
+    -- ========== ВКЛАДКА ECONOMY ==========
+    do
+        local p = pages["Economy"]
+        MakeToggle(p, "Money (авто-фарм)", Config.Money.Enabled, function(v)
+            Config.Money.Enabled = v
+        end)
+        MakeSlider(p, "Сумма", 1000, 9999999, Config.Money.Amount, function(v)
+            Config.Money.Amount = math.floor(v)
+        end)
+        MakeSlider(p, "Интервал (сек)", 1, 30, Config.Money.Delay, function(v)
+            Config.Money.Delay = math.floor(v)
+        end)
+        MakeLabel(p, "Шлёт GiveMoney / AddCredits каждые N секунд")
+    end
+
+    -- ========== ВКЛАДКА TELEPORT ==========
+    do
+        local p = pages["Teleport"]
+        local points = Config.Teleport.Points
+        local names = {}
+        for name, _ in pairs(points) do table.insert(names, name) end
+        table.sort(names)
+        for _, name in ipairs(names) do
+            MakeButton(p, "TP → " .. name, function()
+                TeleportTo(name)
+            end)
+        end
+    end
+
+    -- ========== ВКЛАДКА MISC ==========
+    do
+        local p = pages["Misc"]
+        MakeToggle(p, "Wide FOV", Config.FOV.Enabled, function(v)
+            Config.FOV.Enabled = v
+            if v then ApplyFOV() else
+                SafeCall(function() Camera.FieldOfView = 70 end)
+            end
+        end)
+        MakeSlider(p, "FOV", 70, 140, Config.FOV.Value, function(v)
+            Config.FOV.Value = math.floor(v)
+            if Config.FOV.Enabled then ApplyFOV() end
+        end)
+        MakeToggle(p, "Anti-AFK", Config.AntiAFK.Enabled, function(v)
+            Config.AntiAFK.Enabled = v
+        end)
+        MakeSlider(p, "Anti-AFK интервал (сек)", 5, 60, Config.AntiAFK.Delay, function(v)
+            Config.AntiAFK.Delay = math.floor(v)
+        end)
+        MakeToggle(p, "No Ping / No Lag", Config.NoPing.Enabled, function(v)
+            Config.NoPing.Enabled = v
+        end)
+    end
+
+    -- ========== АНИМАЦИЯ ОТКРЫТИЯ ==========
+    main.Size = UDim2.new(0, 0, 0, 0)
+    main.Position = UDim2.new(0.5, 0, 0.5, 0)
+    TweenService:Create(main, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, 560, 0, 420),
+        Position = UDim2.new(0.5, -280, 0.5, -210),
+    }):Play()
+
+    -- ========== ПЕРЕТАСКИВАНИЕ ==========
+    local dragging = false
+    local dragStart, startPos
+    topbar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = main.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            main.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    -- ========== КНОПКИ УПРАВЛЕНИЯ ==========
+    closeBtn.MouseButton1Click:Connect(function()
+        TweenService:Create(main, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
+            Size = UDim2.new(0, 0, 0, 0),
+        }):Play()
+        task.wait(0.22)
+        gui:Destroy()
+    end)
+
+    local minimized = false
+    local normalSize = UDim2.new(0, 560, 0, 420)
+    minBtn.MouseButton1Click:Connect(function()
+        minimized = not minimized
+        TweenService:Create(main, TweenInfo.new(0.25, Enum.EasingStyle.Quad), {
+            Size = minimized and UDim2.new(0, 560, 0, 44) or normalSize,
+        }):Play()
+    end)
+
+    -- ========== СТАРТОВАЯ ВКЛАДКА ==========
+    ShowPage("ESP")
+
+    return gui
+end
+
+-- ============================================================
+--  ФИНАЛЬНЫЙ ЗАПУСК
+-- ============================================================
+InitFunctions()
+BuildGUI()
+print("[CW] Premium loaded — 12 functions active")
